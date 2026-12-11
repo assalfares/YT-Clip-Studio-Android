@@ -23,6 +23,11 @@ data class Strings(
     val fullVideo: String,
     val startLabel: String,
     val endLabel: String,
+    val smartSplitLabel: String,
+    val mbUnit: String,
+    val splittingStatus: String,
+    val splitDone: String,
+    val splitFailed: String,
     val downloadBtn: String,
     val cancelBtn: String,
     val downloadingVideo: String,
@@ -35,6 +40,10 @@ data class Strings(
     val engineUpdated: String,
     val engineUpToDate: String,
     val noUrlError: String,
+    val updateAvailableTitle: String,
+    val updateAvailableBody: String,
+    val downloadUpdateBtn: String,
+    val laterBtn: String,
     val aboutFooter: String
 )
 
@@ -56,6 +65,11 @@ fun getStrings(lang: AppLang): Strings = when (lang) {
         fullVideo = "الفيديو كاملاً",
         startLabel = "من",
         endLabel = "إلى",
+        smartSplitLabel = "تقسيم ذكي إذا تجاوز:",
+        mbUnit = "MB",
+        splittingStatus = "جاري التقسيم الذكي بدون فقدان جودة...",
+        splitDone = "تم التقسيم إلى %d أجزاء في Download/YTClipStudio",
+        splitFailed = "تعذر التقسيم، تم حفظ الملف الكامل",
         downloadBtn = "بدء التحميل",
         cancelBtn = "إلغاء",
         downloadingVideo = "جاري تحميل الفيديو...",
@@ -68,7 +82,11 @@ fun getStrings(lang: AppLang): Strings = when (lang) {
         engineUpdated = "تم تحديث yt-dlp بنجاح!",
         engineUpToDate = "المحرك محدّث بالفعل",
         noUrlError = "يرجى إدخال رابط صحيح أولاً",
-        aboutFooter = "YT Clip Studio Android v1.0  •  © 2026 Fares Assal"
+        updateAvailableTitle = "يتوفر تحديث جديد!",
+        updateAvailableBody = "الإصدار الجديد %s متاح الآن. هل تريد تنزيل التحديث؟",
+        downloadUpdateBtn = "تنزيل التحديث",
+        laterBtn = "لاحقاً",
+        aboutFooter = "YT Clip Studio Android v1.1  •  © 2026 Fares Assal"
     )
     AppLang.EN -> Strings(
         appSubtitle = "Android Video & Audio Clipper",
@@ -87,6 +105,11 @@ fun getStrings(lang: AppLang): Strings = when (lang) {
         fullVideo = "Full Video",
         startLabel = "From",
         endLabel = "To",
+        smartSplitLabel = "Smart split if > than:",
+        mbUnit = "MB",
+        splittingStatus = "Smart splitting losslessly...",
+        splitDone = "Split into %d parts in Download/YTClipStudio",
+        splitFailed = "Split failed, kept full file",
         downloadBtn = "Start Download",
         cancelBtn = "Cancel",
         downloadingVideo = "Downloading video...",
@@ -99,7 +122,11 @@ fun getStrings(lang: AppLang): Strings = when (lang) {
         engineUpdated = "yt-dlp updated successfully!",
         engineUpToDate = "Engine is already up to date",
         noUrlError = "Please enter a valid URL first",
-        aboutFooter = "YT Clip Studio Android v1.0  •  © 2026 Fares Assal"
+        updateAvailableTitle = "New Update Available!",
+        updateAvailableBody = "Version %s is now available. Would you like to download it?",
+        downloadUpdateBtn = "Download Update",
+        laterBtn = "Later",
+        aboutFooter = "YT Clip Studio Android v1.1  •  © 2026 Fares Assal"
     )
     AppLang.FR -> Strings(
         appSubtitle = "Studio Vidéo & Audio Android",
@@ -118,6 +145,11 @@ fun getStrings(lang: AppLang): Strings = when (lang) {
         fullVideo = "Vidéo complète",
         startLabel = "De",
         endLabel = "À",
+        smartSplitLabel = "Découpe auto si > :",
+        mbUnit = "Mo",
+        splittingStatus = "Découpage intelligent sans perte...",
+        splitDone = "Divisé en %d parties dans Download/YTClipStudio",
+        splitFailed = "Échec du découpage, fichier complet conservé",
         downloadBtn = "Télécharger",
         cancelBtn = "Annuler",
         downloadingVideo = "Téléchargement vidéo...",
@@ -130,6 +162,10 @@ fun getStrings(lang: AppLang): Strings = when (lang) {
         engineUpdated = "yt-dlp mis à jour avec succès !",
         engineUpToDate = "Le moteur est déjà à jour",
         noUrlError = "Veuillez saisir une URL valide",
-        aboutFooter = "YT Clip Studio Android v1.0  •  © 2026 Fares Assal"
+        updateAvailableTitle = "Mise à jour disponible !",
+        updateAvailableBody = "La version %s est disponible. Voulez-vous la télécharger ?",
+        downloadUpdateBtn = "Télécharger",
+        laterBtn = "Plus tard",
+        aboutFooter = "YT Clip Studio Android v1.1  •  © 2026 Fares Assal"
     )
 }

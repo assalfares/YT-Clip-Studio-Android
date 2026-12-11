@@ -5,10 +5,15 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
+import android.net.Uri
 import android.os.Environment
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -31,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -43,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import kotlin.math.ceil
 
 private val BgDark = Color(0xFF0A0E1A)
 private val CardDark = Color(0xFF131A2C)
@@ -128,12 +136,16 @@ fun YTClipStudioScreen(
     var fullVideo by remember { mutableStateOf(true) }
     var clipRange by remember { mutableStateOf(0f..60f) }
 
+    var smartSplitEnabled by remember { mutableStateOf(true) }
+    var splitLimitMbText by remember { mutableStateOf("45") }
+
     var isDownloading by remember { mutableStateOf(false) }
     var activeProcessId by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var statusText by remember { mutableStateOf("") }
     var logLine by remember { mutableStateOf("") }
     var isUpdatingEngine by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     fun fetchInfo(targetUrl: String) {
         val clean = targetUrl.trim()
@@ -164,12 +176,50 @@ fun YTClipStudioScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        val upd = withContext(Dispatchers.IO) {
+            checkGitHubAppUpdate("1.1")
+        }
+        if (upd != null) {
+            availableUpdate = upd
+        }
+    }
+
     LaunchedEffect(incomingUrl) {
         if (incomingUrl.isNotBlank()) {
             url = incomingUrl
             onIncomingConsumed()
             fetchInfo(incomingUrl)
         }
+    }
+
+    availableUpdate?.let { (latestTag, downloadUrl) ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            containerColor = CardDark,
+            titleContentColor = TextPrimary,
+            textContentColor = TextMuted,
+            title = { Text(tr.updateAvailableTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(String.format(tr.updateAvailableBody, latestTag)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        availableUpdate = null
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
+                ) {
+                    Text(tr.downloadUpdateBtn)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdate = null }) {
+                    Text(tr.laterBtn, color = TextMuted)
+                }
+            }
+        )
     }
 
     CompositionLocalProvider(
@@ -386,6 +436,54 @@ fun YTClipStudioScreen(
                 }
             }
 
+            // Smart Split Card
+            SectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Checkbox(
+                            checked = smartSplitEnabled,
+                            onCheckedChange = { smartSplitEnabled = it },
+                            colors = CheckboxDefaults.colors(checkedColor = AccentViolet)
+                        )
+                        Text(
+                            text = tr.smartSplitLabel,
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = splitLimitMbText,
+                            onValueChange = { v ->
+                                if (v.all { it.isDigit() } && v.length <= 4) splitLimitMbText = v
+                            },
+                            singleLine = true,
+                            enabled = smartSplitEnabled,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(74.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = AccentViolet,
+                                unfocusedBorderColor = BorderDark,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            )
+                        )
+                        Text(tr.mbUnit, color = TextMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+
             SectionCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -403,6 +501,7 @@ fun YTClipStudioScreen(
                             statusText = if (isAudioMp3) tr.downloadingAudio else tr.downloadingVideo
                             val pid = UUID.randomUUID().toString()
                             activeProcessId = pid
+                            val limitMb = splitLimitMbText.toDoubleOrNull()?.takeIf { it > 0 } ?: 45.0
 
                             scope.launch {
                                 try {
@@ -410,6 +509,9 @@ fun YTClipStudioScreen(
                                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                                         "YTClipStudio"
                                     ).apply { mkdirs() }
+
+                                    val existingNames = outDir.listFiles()?.map { it.name }?.toSet() ?: emptySet()
+                                    val startMs = System.currentTimeMillis()
 
                                     val req = YoutubeDLRequest(cleanUrl).apply {
                                         addOption("--no-playlist")
@@ -443,15 +545,36 @@ fun YTClipStudioScreen(
                                             if (p >= 0f) progress = (p / 100f).coerceIn(0f, 1f)
                                             logLine = line
                                         }
-                                        MediaScannerConnection.scanFile(
-                                            context,
-                                            arrayOf(outDir.absolutePath),
-                                            null,
-                                            null
-                                        )
                                     }
+
+                                    val downloadedFile = outDir.listFiles()
+                                        ?.filter { it.isFile && (!existingNames.contains(it.name) || it.lastModified() >= startMs - 2000L) }
+                                        ?.maxByOrNull { it.lastModified() }
+
+                                    var finalMsg = "${tr.doneSaved} Download/YTClipStudio"
+                                    if (smartSplitEnabled && downloadedFile != null && downloadedFile.exists()) {
+                                        val sizeMb = downloadedFile.length() / (1024.0 * 1024.0)
+                                        if (sizeMb > limitMb) {
+                                            statusText = tr.splittingStatus
+                                            val partsCount = withContext(Dispatchers.IO) {
+                                                splitFileLossless(context, downloadedFile, outDir, sizeMb, limitMb)
+                                            }
+                                            finalMsg = if (partsCount > 1) {
+                                                String.format(tr.splitDone, partsCount)
+                                            } else {
+                                                tr.splitFailed
+                                            }
+                                        }
+                                    }
+
+                                    withContext(Dispatchers.IO) {
+                                        val toScan = outDir.listFiles()?.map { it.absolutePath }?.toTypedArray()
+                                            ?: arrayOf(outDir.absolutePath)
+                                        MediaScannerConnection.scanFile(context, toScan, null, null)
+                                    }
+
                                     progress = 1f
-                                    statusText = "${tr.doneSaved} Download/YTClipStudio"
+                                    statusText = finalMsg
                                 } catch (e: Exception) {
                                     statusText = if (activeProcessId == null) tr.canceled else "Error: ${e.localizedMessage}"
                                 } finally {
@@ -537,6 +660,75 @@ fun YTClipStudioScreen(
     }
 }
 
+private fun findFfmpegBinary(context: Context): File? {
+    val candidates = listOf(
+        File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so"),
+        File(context.noBackupFilesDir, "youtubedl-android/ffmpeg/usr/bin/ffmpeg"),
+        File(context.filesDir, "youtubedl-android/ffmpeg/usr/bin/ffmpeg")
+    )
+    return candidates.firstOrNull { it.exists() && it.canExecute() }
+        ?: candidates.firstOrNull { it.exists() }
+}
+
+private fun splitFileLossless(
+    context: Context,
+    inputFile: File,
+    outDir: File,
+    sizeMb: Double,
+    limitMb: Double
+): Int {
+    val ffmpegBin = findFfmpegBinary(context) ?: return 0
+    val durSec = try {
+        val retriever = MediaMetadataRetriever()
+        retriever.setDataSource(inputFile.absolutePath)
+        val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        retriever.release()
+        ms / 1000.0
+    } catch (_: Exception) {
+        0.0
+    }
+    if (durSec <= 1.0) return 0
+
+    val numParts = ceil(sizeMb / limitMb).toInt().coerceAtLeast(2)
+    val partDur = (durSec / numParts).coerceAtLeast(1.0)
+    val baseName = inputFile.nameWithoutExtension
+    val ext = inputFile.extension.ifBlank { "mp4" }
+    val pattern = File(outDir, "${baseName}_part%03d.$ext").absolutePath
+
+    val pb = ProcessBuilder(
+        ffmpegBin.absolutePath,
+        "-y",
+        "-i", inputFile.absolutePath,
+        "-c", "copy",
+        "-map", "0",
+        "-f", "segment",
+        "-segment_time", "%.2f".format(java.util.Locale.US, partDur),
+        "-reset_timestamps", "1",
+        pattern
+    )
+    val libPaths = listOf(
+        context.applicationInfo.nativeLibraryDir,
+        File(context.noBackupFilesDir, "youtubedl-android/ffmpeg/usr/lib").absolutePath,
+        File(context.filesDir, "youtubedl-android/ffmpeg/usr/lib").absolutePath
+    ).joinToString(":")
+    pb.environment()["LD_LIBRARY_PATH"] = libPaths
+    pb.redirectErrorStream(true)
+
+    val proc = pb.start()
+    proc.inputStream.bufferedReader().readText()
+    val exitCode = proc.waitFor()
+    if (exitCode != 0) return 0
+
+    val parts = outDir.listFiles { f ->
+        f.isFile && f.name.startsWith("${baseName}_part") && f.name.endsWith(".$ext")
+    }?.toList().orEmpty()
+
+    if (parts.size > 1) {
+        inputFile.delete()
+    }
+    return parts.size
+}
+
 @Composable
 private fun SectionCard(
     modifier: Modifier = Modifier,
@@ -586,4 +778,52 @@ private fun formatSeconds(totalSec: Int): String {
     val m = (s % 3600) / 60
     val sec = s % 60
     return "%02d:%02d:%02d".format(h, m, sec)
+}
+
+private fun checkGitHubAppUpdate(currentVersion: String): Pair<String, String>? {
+    return try {
+        val conn = (URL("https://api.github.com/repos/assalfares/YT-Clip-Studio-Android/releases/latest")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 6000
+            readTimeout = 6000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "YT-Clip-Studio-Android")
+        }
+        if (conn.responseCode != 200) return null
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        val json = JSONObject(body)
+        val tag = json.optString("tag_name", "").trim()
+        if (tag.isBlank() || !isNewerVersion(tag, currentVersion)) return null
+
+        val assets = json.optJSONArray("assets")
+        var apkUrl = ""
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val item = assets.optJSONObject(i) ?: continue
+                val dl = item.optString("browser_download_url", "")
+                if (dl.endsWith(".apk", ignoreCase = true)) {
+                    apkUrl = dl
+                    break
+                }
+            }
+        }
+        val targetUrl = apkUrl.ifBlank { json.optString("html_url", "") }
+        if (targetUrl.isBlank()) null else (tag to targetUrl)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun isNewerVersion(remote: String, local: String): Boolean {
+    val rParts = remote.removePrefix("v").removePrefix("V").split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+    val lParts = local.removePrefix("v").removePrefix("V").split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+    val len = maxOf(rParts.size, lParts.size)
+    for (i in 0 until len) {
+        val r = rParts.getOrElse(i) { 0 }
+        val l = lParts.getOrElse(i) { 0 }
+        if (r > l) return true
+        if (r < l) return false
+    }
+    return false
 }
